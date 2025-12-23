@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Ideas - RAG Retriever</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-dark bg-dark">
+        <div class="container">
+            <div class="d-flex align-items-center">
+                <a class="navbar-brand mb-0 me-4" href="{{ url_for('index') }}">
+                    <img src="{{ url_for('static', filename='yaru.png') }}" alt="Yaru" style="height: 30px; width: auto;" class="me-2">Yaru RAG
+                </a>
+                <ul class="navbar-nav d-flex flex-row">
+                    <li class="nav-item me-2">
+                        <a class="nav-link" href="{{ url_for('index') }}">
+                            <i class="fas fa-chart-line"></i> NMF
+                        </a>
+                    </li>
+                    <li class="nav-item me-2">
+                        <a class="nav-link" href="{{ url_for('kmeans') }}">
+                            <i class="fas fa-project-diagram"></i> K-means
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('ideas') }}">
+                            <i class="fas fa-lightbulb"></i> Ideas
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="text-center flex-grow-1">
+                        <h1 class="display-4 mb-3">
+                            <i class="fas fa-lightbulb text-warning"></i>
+                            Content Ideas
+                        </h1>
+                        
+                        {% if total_ideas %}
+                        <div class="badge bg-secondary fs-6">
+                            <i class="fas fa-database"></i>
+                            {{ total_ideas }} ideas available
+                        </div>
+                        {% endif %}
+                    </div>
+                    
+                    {% if total_ideas %}
+                    <div>
+                        <button class="btn btn-success" onclick="syncToGoogleSheets()" id="syncButton">
+                            <i class="fas fa-sync-alt me-2"></i>Sync to Google Sheets
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if error %}
+                <div class="alert alert-danger" role="alert">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ error }}
+                </div>
+                {% endif %}
+
+                {% if ideas %}
+                <div class="row">
+                    {% for idea in ideas %}
+                    <div class="col-12 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="card-title mb-0">
+                                    <i class="fas fa-lightbulb me-2"></i>{{ idea.title }}
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                {% if idea.hook %}
+                                <div class="mb-3">
+                                    <strong class="text-muted">Hook:</strong>
+                                    <p class="mb-0">{{ idea.hook }}</p>
+                                </div>
+                                {% endif %}
+                                
+                                {% if idea.description %}
+                                <div class="mb-3">
+                                    <strong class="text-muted">Description:</strong>
+                                    <p class="mb-0">{{ idea.description }}</p>
+                                </div>
+                                {% endif %}
+                                
+                                {% if idea.shortformvideoideas %}
+                                <div class="mb-3">
+                                    <strong class="text-muted">Short Form Video Ideas:</strong>
+                                    <p class="mb-0">{{ idea.shortformvideoideas }}</p>
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div class="card-footer text-muted">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <small>
+                                        {% if idea.topic %}
+                                        <i class="fas fa-tag me-1"></i>{{ idea.topic }}
+                                        {% endif %}
+                                    </small>
+                                    <small>
+                                        {% if idea.week %}
+                                        <i class="fas fa-calendar me-1"></i>{{ idea.week }}
+                                        {% endif %}
+                                    </small>
+                                </div>
+                                {% if idea.generateddate %}
+                                <small class="d-block mt-2">
+                                    <i class="fas fa-clock me-1"></i>
+                                    {{ idea.generateddate.strftime('%Y-%m-%d %H:%M') }}
+                                </small>
+                                {% endif %}
+                                {% if idea.generateideaintolongform %}
+                                <span class="badge bg-success mt-2">
+                                    <i class="fas fa-check me-1"></i>Long Form Generated
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="card">
+                    <div class="card-body text-center text-muted">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>No content ideas found in the database.</p>
+                        <p class="mb-0">Generate some ideas from the <a href="{{ url_for('index') }}">NMF analysis page</a>.</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        async function syncToGoogleSheets() {
+            const button = document.getElementById('syncButton');
+            const originalHTML = button.innerHTML;
+            
+            // Show loading state
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Syncing...';
+            
+            try {
+                const response = await fetch('/api/sync-ideas-to-sheets', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(`Success! ${data.exported} ideas synced to Google Sheets.\n\nCheck the "Content Ideas" tab in your spreadsheet.`);
+                } else {
+                    throw new Error(data.error || 'Failed to sync to Google Sheets');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Error syncing to Google Sheets: ' + error.message);
+            } finally {
+                button.disabled = false;
+                button.innerHTML = originalHTML;
+            }
+        }
+    </script>
+</body>
+</html>

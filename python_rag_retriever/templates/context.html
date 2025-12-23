@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Context Manager - RAG Retriever</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .transcript-card {
+            margin-bottom: 1.5rem;
+            border-left: 4px solid #0dcaf0;
+        }
+        .transcript-text {
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            background-color: #f8f9fa;
+            padding: 1rem;
+            border-radius: 0.25rem;
+        }
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+        }
+        .card-header-custom {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .main-content-wrapper {
+            width: 60%;
+            float: left;
+            padding-right: 20px;
+        }
+        body {
+            overflow-x: hidden;
+        }
+        .navbar .container {
+            max-width: 100% !important;
+            margin-right: 40% !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-dark bg-dark">
+        <div class="container">
+            <div class="d-flex align-items-center">
+                <a class="navbar-brand mb-0 me-4" href="{{ url_for('index') }}">
+                    <img src="{{ url_for('static', filename='yaru.png') }}" alt="Yaru" style="height: 30px; width: auto;" class="me-2">Yaru RAG
+                </a>
+                <ul class="navbar-nav d-flex flex-row">
+                    <li class="nav-item me-2">
+                        <a class="nav-link" href="{{ url_for('index') }}">
+                            <i class="fas fa-chart-line"></i> NMF
+                        </a>
+                    </li>
+                    <li class="nav-item me-2">
+                        <a class="nav-link" href="{{ url_for('kmeans') }}">
+                            <i class="fas fa-project-diagram"></i> K-means
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('ideas') }}">
+                            <i class="fas fa-lightbulb"></i> Ideas
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="main-content-wrapper">
+        <div class="container-fluid mt-4">
+            <div class="row">
+                <div class="col-12">
+                <!-- Header -->
+                <div class="text-center mb-4">
+                    {% if topic_id and week_key %}
+                    <div class="mb-3">
+                        <span class="badge bg-primary fs-6 me-2">Topic {{ topic_id }}</span>
+                        <span class="badge bg-secondary fs-6">{{ week_key }}</span>
+                    </div>
+                    {% endif %}
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-arrow-left"></i> Back to Analysis
+                    </a>
+                </div>
+
+                {% if error %}
+                <div class="alert alert-warning" role="alert">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ error }}
+                </div>
+                {% endif %}
+
+                <!-- Documents Count -->
+                {% if documents %}
+                <div class="mb-3">
+                    <div class="alert alert-info mb-0" role="alert">
+                        <i class="fas fa-info-circle"></i>
+                        Found {{ documents|length }} document{{ 's' if documents|length != 1 else '' }} for this topic
+                    </div>
+                </div>
+
+                <!-- Topic Keywords -->
+                {% if keywords %}
+                <div class="alert alert-primary mb-3" role="alert">
+                    <i class="fas fa-tags me-2"></i>
+                    <strong>Topic Keywords:</strong> {{ keywords|join(', ') }}
+                </div>
+                {% endif %}
+
+                <!-- Referenced Authors -->
+                {% if unique_channels %}
+                <div class="alert alert-success mb-3" role="alert">
+                    <i class="fas fa-user-edit me-2"></i>
+                    <strong>Referenced Authors:</strong> {{ unique_channels|join(', ') }}
+                </div>
+                {% endif %}
+
+                <!-- Key Theme -->
+                <div id="keyThemeDiv" class="alert alert-warning mb-3" role="alert" style="display: none;">
+                    <i class="fas fa-lightbulb me-2"></i>
+                    <strong>Key Theme:</strong> <span id="keyThemeContent">Extracting theme...</span>
+                </div>
+
+                <!-- Merged Text Document -->
+                <div class="card shadow-sm">
+                    <div class="card-header card-header-custom d-flex justify-content-between align-items-center">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-file-alt me-2"></i>
+                            Retrieved Context
+                        </h5>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-light text-dark">
+                                <i class="fas fa-align-left me-1"></i>
+                                {{ total_chars|default(0) }} characters
+                            </span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="transcript-text" id="mergedContent" style="max-height: 600px;">{% for doc in documents %}=== {{ doc.title }} ===
+Video ID: {{ doc.video_id }}
+Channel Name: {{ doc.channel_name }}
+URL: {{ doc.url }}
+Date: {{ doc.created_time.strftime('%Y-%m-%d %H:%M') if doc.created_time else 'N/A' }}
+
+{{ doc.transcript }}
+
+{% if not loop.last %}
+
+{% endif %}{% endfor %}</div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if not documents and not error %}
+                <div class="card">
+                    <div class="card-body text-center text-muted">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>No documents available</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Gemini Chat Side Panel -->
+    <div id="geminiPanel" class="position-fixed top-0 end-0 h-100 bg-dark text-light shadow-lg" style="width: 40%; transform: translateX(0); z-index: 1050;">
+        <div class="d-flex flex-column h-100">
+            <!-- Header -->
+            <div class="p-3 border-bottom border-secondary d-flex justify-content-end align-items-center gap-2">
+                <button class="btn btn-sm btn-primary" onclick="exportToGoogleDocs()">
+                    <i class="fab fa-google-drive me-1"></i>Export to Google Docs
+                </button>
+                <button class="btn btn-sm btn-success" onclick="saveToDB()">
+                    <i class="fas fa-save me-1"></i>Save to DB
+                </button>
+            </div>
+            
+            <!-- Chat Area -->
+            <div id="chatArea" class="flex-grow-1 overflow-auto p-3">
+                <div id="chatMessages"></div>
+            </div>
+            
+            <!-- Input Area -->
+            <div class="p-3 border-top border-secondary" style="display: none;">
+                <div class="input-group">
+                    <textarea id="geminiPrompt" class="form-control bg-dark text-light border-secondary" rows="3" placeholder="Enter a topic for a news article..." style="resize: none;"></textarea>
+                </div>
+                <button id="sendGeminiBtn" class="btn btn-primary w-100 mt-2" onclick="sendToGemini()">
+                    <i class="fas fa-paper-plane me-2"></i>Send
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function openGeminiPanel() {
+            // Panel is always visible, no action needed
+        }
+
+        function closeGeminiPanel() {
+            // Panel is always visible, no action needed
+        }
+
+        async function saveToDB() {
+            // Get all required data
+            const chatMessages = document.getElementById('chatMessages');
+            const geminiCards = chatMessages.querySelectorAll('.card.bg-secondary');
+            
+            if (geminiCards.length === 0) {
+                alert('No article generated yet. Please wait for the article to be generated first.');
+                return;
+            }
+            
+            // Get the last article
+            const lastArticle = geminiCards[geminiCards.length - 1];
+            const articleContent = lastArticle.querySelector('div[style*="white-space"]').innerText;
+            
+            // Get other data from the page
+            const topicId = '{{ topic_id }}';
+            const weekKey = '{{ week_key }}';
+            const topic = `Topic ${topicId} ${weekKey}`;
+            
+            // Get keywords
+            const keywordsText = '{{ keywords|join(", ") if keywords else "" }}';
+            
+            // Get referenced authors (channel names)
+            const referencedAuthors = '{{ unique_channels|join(", ") if unique_channels else "" }}';
+            
+            // Get key theme
+            const keyThemeContent = document.getElementById('keyThemeContent');
+            const keyTheme = keyThemeContent ? keyThemeContent.textContent : '';
+            
+            // Get source list (merged content)
+            const mergedContent = document.getElementById('mergedContent');
+            const sourceList = mergedContent ? mergedContent.textContent : '';
+            
+            // Validate required data
+            if (!articleContent) {
+                alert('No article content found');
+                return;
+            }
+            
+            // Show loading state
+            const btn = event.target.closest('button');
+            const originalHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Saving...';
+            
+            try {
+                const response = await fetch('/api/save-to-db', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        social_media_name: referencedAuthors,
+                        week_year: weekKey,
+                        topic: topic,
+                        keywords: keywordsText,
+                        article: articleContent,
+                        header: keyTheme,
+                        sourcelist: sourceList
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert('Article saved to database successfully!');
+                } else {
+                    throw new Error(data.error || 'Failed to save to database');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Error saving to database: ' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            }
+        }
+
+        async function exportToGoogleDocs() {
+            // Get the article content from the last Gemini response
+            const chatMessages = document.getElementById('chatMessages');
+            const geminiCards = chatMessages.querySelectorAll('.card.bg-secondary');
+            
+            if (geminiCards.length === 0) {
+                alert('No article generated yet. Please wait for the article to be generated first.');
+                return;
+            }
+            
+            // Get the last article
+            const lastArticle = geminiCards[geminiCards.length - 1];
+            const articleContent = lastArticle.querySelector('div[style*="white-space"]').innerText;
+            
+            if (!articleContent) {
+                alert('No article content found');
+                return;
+            }
+            
+            // Show loading state
+            const btn = event.target.closest('button');
+            const originalHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Exporting...';
+            
+            try {
+                const response = await fetch('/api/export-to-google-docs', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        content: articleContent,
+                        title: 'RAG Retriever - News Article'
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Open the Google Doc in a new tab
+                    window.open(data.doc_url, '_blank');
+                    alert('Article exported to Google Docs successfully!');
+                } else {
+                    throw new Error(data.error || 'Failed to export to Google Docs');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Error exporting to Google Docs: ' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            }
+        }
+
+        async function sendToGemini() {
+            const promptInput = document.getElementById('geminiPrompt');
+            const sendBtn = document.getElementById('sendGeminiBtn');
+            const chatMessages = document.getElementById('chatMessages');
+            const mergedContent = document.getElementById('mergedContent');
+            
+            // Check if mergedContent exists
+            if (!mergedContent) {
+                alert('No content available to send');
+                return;
+            }
+            
+            const prompt = promptInput.value.trim();
+            if (!prompt) {
+                alert('Please enter a question');
+                return;
+            }
+            
+            const context = mergedContent.textContent;
+            
+            // Disable button and show loading
+            sendBtn.disabled = true;
+            sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Sending...';
+            
+            // Add loading indicator to chat
+            const loadingMsg = document.createElement('div');
+            loadingMsg.id = 'loadingIndicator';
+            loadingMsg.className = 'mb-3';
+            loadingMsg.innerHTML = `
+                <div class="card bg-info text-white">
+                    <div class="card-body p-3 text-center">
+                        <i class="fas fa-spinner fa-spin fa-2x mb-2"></i>
+                        <div>Generating news article...</div>
+                        <small class="text-white-50">This may take a moment for large contexts</small>
+                    </div>
+                </div>
+            `;
+            chatMessages.appendChild(loadingMsg);
+            
+            // Scroll to show loading indicator
+            const chatArea = document.getElementById('chatArea');
+            chatArea.scrollTop = chatArea.scrollHeight;
+            
+            try {
+                const response = await fetch('/api/gemini-chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        context: context
+                    })
+                });
+                
+                const data = await response.json();
+                
+                // Remove loading indicator
+                const loadingIndicator = document.getElementById('loadingIndicator');
+                if (loadingIndicator) {
+                    loadingIndicator.remove();
+                }
+                
+                if (data.success) {
+                    // Add AI response to chat
+                    const aiMsg = document.createElement('div');
+                    aiMsg.className = 'mb-3';
+                    aiMsg.innerHTML = `
+                        <div class="card bg-secondary text-white">
+                            <div class="card-body p-3">
+                                <strong class="d-block mb-2">Gemini Article:</strong>
+                                <div style="white-space: pre-wrap;">${formatGeminiResponse(data.response)}</div>
+                            </div>
+                        </div>
+                    `;
+                    chatMessages.appendChild(aiMsg);
+                    
+                    // Extract key theme from the generated article
+                    extractKeyTheme(data.response);
+                } else {
+                    throw new Error(data.error || 'Failed to get response');
+                }
+                
+                // Clear input
+                promptInput.value = '';
+                
+                // Scroll to bottom
+                const chatArea = document.getElementById('chatArea');
+                chatArea.scrollTop = chatArea.scrollHeight;
+                
+            } catch (error) {
+                // Remove loading indicator on error
+                const loadingIndicator = document.getElementById('loadingIndicator');
+                if (loadingIndicator) {
+                    loadingIndicator.remove();
+                }
+                console.error('Error:', error);
+                alert('Error: ' + error.message);
+            } finally {
+                // Re-enable button
+                sendBtn.disabled = false;
+                sendBtn.innerHTML = '<i class="fas fa-paper-plane me-2"></i>Send';
+            }
+        }
+
+        async function extractKeyTheme(article) {
+            const keyThemeDiv = document.getElementById('keyThemeDiv');
+            const keyThemeContent = document.getElementById('keyThemeContent');
+            
+            // Show the div with loading state
+            keyThemeDiv.style.display = 'block';
+            keyThemeContent.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Extracting theme...';
+            
+            try {
+                const themePrompt = 'Given the following news article, extract and return only the key theme in 1-2 sentences. Be concise and specific:';
+                
+                const response = await fetch('/api/gemini-chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        prompt: themePrompt,
+                        context: article
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Limit key theme to 512 characters
+                    let theme = data.response.trim();
+                    if (theme.length > 512) {
+                        theme = theme.substring(0, 512);
+                    }
+                    keyThemeContent.textContent = theme;
+                } else {
+                    throw new Error(data.error || 'Failed to extract theme');
+                }
+            } catch (error) {
+                console.error('Error extracting key theme:', error);
+                keyThemeContent.textContent = 'Error extracting theme';
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatGeminiResponse(text) {
+            // Escape HTML first
+            const escaped = escapeHtml(text);
+            // Convert line breaks to <br> tags
+            let formatted = escaped.replace(/\n/g, '<br>');
+            // Make bold text (if markdown **text** is used)
+            formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            // Make italic text (if markdown *text* is used)
+            formatted = formatted.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+            return formatted;
+        }
+
+        // Allow Enter to send (Shift+Enter for new line)
+        document.addEventListener('DOMContentLoaded', function() {
+            const promptInput = document.getElementById('geminiPrompt');
+            if (promptInput) {
+                promptInput.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendToGemini();
+                    }
+                });
+            }
+
+            // Auto-execute: Open panel and generate article on page load (only if content exists)
+            const mergedContent = document.getElementById('mergedContent');
+            if (mergedContent && mergedContent.textContent.trim()) {
+                setTimeout(function() {
+                    // Open the Gemini panel
+                    openGeminiPanel();
+                    
+                    // Set the default prompt
+                    const defaultPrompt = 'Compose a news article on the specified topic, keeping the total length under 3000 characters (including title and description). Maintain an engaging and accessible tone suitable for a general audience. The piece must include a catchy, news-style title and a 10-word maximum topic description/subtitle. Make the title very catchy and interesting. Integrate authoritative references or citations (mentioning the source/author/institution) whenever factual claims are made. Ensure the body of the article maintains a clear, logical connection and flow to the main topic and subtitle. Article should focus on novel and news aspects, it should be informative and avoid philosophical and theoretical discussions. The article should be written around a single theme and should not mix things from 2 or more different themes.';
+                    
+                    if (promptInput) {
+                        promptInput.value = defaultPrompt;
+                    }
+                    
+                    // Automatically send to Gemini after a short delay
+                    setTimeout(function() {
+                        sendToGemini();
+                    }, 800);
+                }, 1200);
+            }
+        });
+    </script>
+</body>
+</html>
